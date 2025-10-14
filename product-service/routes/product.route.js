@@ -12,7 +12,7 @@ import authorizeRole from '../middleware/authorizedRole.middleware.js';
 
 const router = express.Router();
 
-router.post("/", authMiddleware, authorizeRole("admin"),upload.single("image"), createProduct);
+router.post("/create", authMiddleware, authorizeRole("admin"),upload.single("image"), createProduct);
 router.get("/", getAllProducts);
 router.get("/:id", getProductById);
 router.put("/:id",authMiddleware, authorizeRole("admin"),upload.single("image"), updateProduct);
