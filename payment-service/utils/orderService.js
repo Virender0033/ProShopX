@@ -1,5 +1,5 @@
 import axios from "axios";
-import PendingTask from "../models/pendingTask.model.js";
+import PendingTask from "../models/PendingTask.model.js";
 import logger from "./logger.js";
 
 const ORDER_BASE = process.env.ORDER_SERVICE_BASE_URL;

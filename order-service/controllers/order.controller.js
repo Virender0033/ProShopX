@@ -2,20 +2,52 @@ import Order from "../models/order.model.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
+import mongoose from "mongoose";
 
 const createOrder = asyncHandler(async(req, res) =>{ 
-    const {orderItems,shippingInfo, totalAmount, paymentInfo = {}} = req.body;
-    if(!orderItems || orderItems.length === 0){
+    const {orderItems,shippingInfo} = req.body;
+
+    if(!orderItems || !Array.isArray(orderItems) || orderItems.length === 0){
         throw new ApiError(400, "No order items provided");
     }
 
+    const productIds = new Set();
+    
+    for(const item of orderItems){
+        if(!item.product || !mongoose.isValidObjectId(item.product)){
+            throw new ApiError(400, "A valid product id is required for all items");
+        }
+
+        if(!Number.isInteger(item.quantity) || item.quantity <= 0 ){
+            throw new ApiError(400, `A valid quantity (> 0) is required for product ${item.product}`);
+        }
+
+        if(productIds.has(item.product)){
+            throw new ApiError(400, `Duplicate product ID found in order: ${item.product}`);
+        }
+
+        productIds.add(item.product);
+    }
+
+    let calculatedTotalAmount = 0;
+
+    const processedOrderItems = orderItems.map(item => {
+        const mockedPrice = 0;
+
+        calculatedTotalAmount += mockedPrice * item.quantity;
+
+        return{
+            product : item.product,
+            quantity : item.quantity,
+            price : mockedPrice
+        };
+    });
+
     const order = await Order.create({
         user:req.user.id,
-        orderItems,
+        orderItems : processedOrderItems,
         shippingInfo,
-        paymentInfo,
-        totalAmount,
-        paidAt: paymentInfo?.status === "Paid" ? new Date() : null
+        totalAmount : calculatedTotalAmount
     });
 
     res.status(201).json(
@@ -43,6 +75,13 @@ const getOrderById = asyncHandler(async(req, res)=>{
 
     if(!order){
         throw new ApiError(404, "Order not found");
+    }
+
+    const isOwner = order.user.toString() === req.user.id.toString();
+    const isAdmin = req.user.role === "admin";
+
+    if(!isOwner && !isAdmin){
+        throw new ApiError(403, "You are not authorized to view this order" );
     }
 
     res.status(200).json(

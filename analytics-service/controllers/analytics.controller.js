@@ -9,53 +9,29 @@ const dailyOrders = asyncHandler(async (req, res) => {
   from.setUTCHours(0, 0, 0, 0);
 
   const pipeline = [
-    {
-      $addFields: {
-        createdAtDate: {
-          $cond: {
-            if: { $eq: [{ $type: "$createdAt" }, "string"] },
-            then: { $toDate: "$createdAt" },
-            else: "$createdAt",
-          },
-        },
-      },
-    },
-    { $match: { createdAtDate: { $gte: from } } },
-    {
-      $addFields: {
-        dateString :{
-          $dateToString: {
-            format: "%Y-%m-%d",
-            date: "$createdAtDate",
-            timezone: "UTC",
-          },
-        }
-      }
-    },
+    //{ $match: { createdAt: { $gte: from } } },
     {
       $group: {
-        _id: "$dateString",
-        count: { $sum: 1 },
+        _id: {
+          $dateToString: { format: "%Y-%m-%d", date: "$createdAt" },
+        },
+        orders: { $sum: 1 },
       },
     },
     { $sort: { _id: 1 } },
   ];
 
   const agg = await Order.aggregate(pipeline);
-  const map = new Map(
-    agg.map((d) => {
-      d._id, d.count;
-    })
-  );
+  const map = new Map(agg.map((d) => [d._id, d.orders]));
 
   const series = [];
   for (let i = 0; i < days; i++) {
-    const d = new Date(from);
-    d.setUTCDate(from.getUTCDate() + i);
-
-    const key = d.toISOString().slice(0, 10);
+    const date = new Date(from);
+    date.setUTCDate(from.getUTCDate() + i);
+    const key = date.toISOString().slice(0, 10);
     series.push({ date: key, orders: map.get(key) || 0 });
   }
+  console.log("Daily Orders Result:", series);
 
   return res
     .status(200)
@@ -70,57 +46,45 @@ const monthlyRevenue = asyncHandler(async (req, res) => {
   );
 
   const pipeline = [
-    {
-      $addFields: {
-        createdAtDate: {
-          $cond: {
-            if: { $eq: [{ $type: "$createdAt" }, "string"] },
-            then: { $toDate: "$createdAt" },
-            else: "$createdAt",
-          },
-        },
-      },
-    },
-    { $match: { createdAtDate: { $gte: start } } },
-    {
-      $addFields:{
-        monthString :{
-          $dateToString: {
-            format: "%Y-%m",
-            date: "$createdAtDate",
-            timezone: "UTC",
-          },
-        }
-      }
-    },
+    //{ $match: { createdAt: { $gte: start } } },
     {
       $group: {
-        _id: "$monthString",
+        _id: {
+          year: { $year: "$createdAt" },
+          month: { $month: "$createdAt" },
+        },
         revenue: { $sum: "$totalAmount" },
       },
     },
-
-    { $sort: { _id: 1 } },
+    { $sort: { "_id.year": 1, "_id.month": 1 } },
   ];
 
   const agg = await Order.aggregate(pipeline);
-  const map = new Map(agg.map((d) => [d._id, d.revenue]));
+  console.log("Aggregated Revenue:", agg);
+
+  const map = new Map(
+    agg.map((d) => [
+      `${d._id.year}-${String(d._id.month).padStart(2, "0")}`,
+      d.revenue,
+    ])
+  );
 
   const result = [];
   for (let i = 0; i < months; i++) {
     const d = new Date(
       Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + i, 1)
     );
-    const key = `${d.getUTCFullYear()} - ${String(d.getUTCMonth() + 1).padStart(
+    const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(
       2,
       "0"
     )}`;
-
     result.push({
       month: key,
       revenue: Number((map.get(key) || 0).toFixed(2)),
     });
   }
+
+  console.log(" Monthly Revenue Result:", result);
 
   return res
     .status(200)
@@ -146,20 +110,20 @@ const topProducts = asyncHandler(async (req, res) => {
         from: "products",
         localField: "_id",
         foreignField: "_id",
-        as: "product",
+        as: "productDetails",
       },
     },
-    { $unwind: "$product" },
-    { $sort: { totalSales: -1, totalQty: -1 } },
+    { $unwind: "$productDetails" },
+    { $sort: { totalSales: -1 } },
     { $limit: limit },
     {
       $project: {
         _id: 0,
-        productId: "$product._id",
-        name: "$product.name",
-        category: "$product.category",
-        price: "$product.price",
-        brand: "$product.brand",
+        productId: "$productDetails._id",
+        name: "$productDetails.name",
+        category: "$productDetails.category",
+        brand: "$productDetails.brand",
+        price: "$productDetails.price",
         totalQty: 1,
         totalSales: 1,
       },
@@ -167,6 +131,7 @@ const topProducts = asyncHandler(async (req, res) => {
   ];
 
   const result = await Order.aggregate(pipeline);
+  console.log(" Top Products Result:", result);
 
   return res
     .status(200)

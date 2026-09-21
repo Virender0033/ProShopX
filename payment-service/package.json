@@ -4,8 +4,21 @@
   "main": "index.js",
   "type": "module",
   "scripts": {
+    "test": "node --experimental-vm-modules node_modules/jest-cli/bin/jest.js --coverage",
     "dev": "nodemon index.js",
     "start": "node index.js"
+  },
+  "jest": {
+    "testEnvironment": "node",
+    "transform": {},
+    "coverageThreshold": {
+      "global": {
+        "lines": 80,
+        "branches": 75,
+        "functions": 80
+      }
+    },
+    "coverageReporters": ["lcov", "text"]
   },
   "keywords": [],
   "author": "",
@@ -22,6 +35,9 @@
     "winston": "^3.17.0"
   },
   "devDependencies": {
-    "nodemon": "^3.1.10"
+    "jest": "^30.3.0",
+    "mongodb-memory-server": "^11.0.1",
+    "nodemon": "^3.1.10",
+    "supertest": "^7.2.2"
   }
 }
