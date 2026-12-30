@@ -2,14 +2,19 @@ import Order from "../models/order.model.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 
+const PAID_ORDER_MATCH = {
+  "paymentInfo.status": { $in: ["Paid", "paid"] },
+  orderStatus: { $nin: ["Refunded", "Cancelled", "Payment Failed"] },
+};
+
 const dailyOrders = asyncHandler(async (req, res) => {
-  const days = Math.max(1, Number(req.query.days) || 30);
+  const days = Math.min(365, Math.max(1, parseInt(req.query.days, 10) || 30));
   const from = new Date();
   from.setUTCDate(from.getUTCDate() - (days - 1));
   from.setUTCHours(0, 0, 0, 0);
 
   const pipeline = [
-    //{ $match: { createdAt: { $gte: from } } },
+    { $match: { createdAt: { $gte: from } } },
     {
       $group: {
         _id: {
@@ -31,7 +36,6 @@ const dailyOrders = asyncHandler(async (req, res) => {
     const key = date.toISOString().slice(0, 10);
     series.push({ date: key, orders: map.get(key) || 0 });
   }
-  console.log("Daily Orders Result:", series);
 
   return res
     .status(200)
@@ -39,14 +43,19 @@ const dailyOrders = asyncHandler(async (req, res) => {
 });
 
 const monthlyRevenue = asyncHandler(async (req, res) => {
-  const months = Math.max(1, Number(req.query.months) || 12);
+  const months = Math.min(60, Math.max(1, parseInt(req.query.months, 10) || 12));
   const now = new Date();
   const start = new Date(
     Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (months - 1), 1)
   );
 
   const pipeline = [
-    //{ $match: { createdAt: { $gte: start } } },
+    {
+      $match: {
+        createdAt: { $gte: start },
+        ...PAID_ORDER_MATCH,
+      },
+    },
     {
       $group: {
         _id: {
@@ -60,7 +69,6 @@ const monthlyRevenue = asyncHandler(async (req, res) => {
   ];
 
   const agg = await Order.aggregate(pipeline);
-  console.log("Aggregated Revenue:", agg);
 
   const map = new Map(
     agg.map((d) => [
@@ -84,17 +92,16 @@ const monthlyRevenue = asyncHandler(async (req, res) => {
     });
   }
 
-  console.log(" Monthly Revenue Result:", result);
-
   return res
     .status(200)
     .json(new ApiResponse(200, result, "Monthly revenue fetched successfully"));
 });
 
 const topProducts = asyncHandler(async (req, res) => {
-  const limit = Math.max(1, Number(req.query.limit) || 10);
+  const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 10));
 
   const pipeline = [
+    { $match: PAID_ORDER_MATCH },
     { $unwind: "$orderItems" },
     {
       $group: {
@@ -113,14 +120,19 @@ const topProducts = asyncHandler(async (req, res) => {
         as: "productDetails",
       },
     },
-    { $unwind: "$productDetails" },
+    {
+      $unwind: {
+        path: "$productDetails",
+        preserveNullAndEmptyArrays: true,
+      },
+    },
     { $sort: { totalSales: -1 } },
     { $limit: limit },
     {
       $project: {
         _id: 0,
-        productId: "$productDetails._id",
-        name: "$productDetails.name",
+        productId: { $ifNull: ["$productDetails._id", "$_id"] },
+        name: { $ifNull: ["$productDetails.name", "Deleted Product"] },
         category: "$productDetails.category",
         brand: "$productDetails.brand",
         price: "$productDetails.price",
@@ -131,7 +143,6 @@ const topProducts = asyncHandler(async (req, res) => {
   ];
 
   const result = await Order.aggregate(pipeline);
-  console.log(" Top Products Result:", result);
 
   return res
     .status(200)
