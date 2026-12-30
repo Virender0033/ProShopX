@@ -17,6 +17,10 @@ jest.unstable_mockModule('../../utils/razorpay.js', () => ({
 
 jest.unstable_mockModule('../../utils/orderService.js', () => ({
   default: jest.fn().mockResolvedValue(undefined),
+  fetchOrderFromOrderService: jest.fn().mockResolvedValue({
+    user: '64a1b2c3d4e5f6a7b8c9d0e1',
+    totalAmount: 500,
+  }),
 }));
 
 const { default: request } = await import('supertest');
@@ -31,6 +35,7 @@ const app = createTestApp();
 
 const userId = '64a1b2c3d4e5f6a7b8c9d0e1';
 const token = generateToken(userId, 'user');
+const adminToken = generateToken('64a1b2c3d4e5f6a7b8c9d0e2', 'admin');
 
 // ─── createRazorpayOrder ──────────────────────────────────────────────────────
 
@@ -39,36 +44,18 @@ describe('createRazorpayOrder', () => {
     const res = await request(app)
       .post('/api/v1/payments/create-order')
       .set('Authorization', `Bearer ${token}`)
-      .send({ amount: 500, userId });
-
-    expect(res.status).toBe(400);
-  });
-
-  test('missing amount → 400', async () => {
-    const res = await request(app)
-      .post('/api/v1/payments/create-order')
-      .set('Authorization', `Bearer ${token}`)
-      .send({ orderId: 'ord_1', userId });
-
-    expect(res.status).toBe(400);
-  });
-
-  test('missing userId → 400', async () => {
-    const res = await request(app)
-      .post('/api/v1/payments/create-order')
-      .set('Authorization', `Bearer ${token}`)
-      .send({ orderId: 'ord_1', amount: 500 });
+      .send({});
 
     expect(res.status).toBe(400);
   });
 
   test('duplicate idempotencyKey → 200 with existing record', async () => {
-    const existing = await seedPayment({ idempotencyKey: 'idem_key_001' });
+    const existing = await seedPayment({ user: userId, idempotencyKey: 'idem_key_001' });
 
     const res = await request(app)
       .post('/api/v1/payments/create-order')
       .set('Authorization', `Bearer ${token}`)
-      .send({ orderId: 'ord_new', amount: 500, userId, idempotencyKey: 'idem_key_001' });
+      .send({ orderId: 'ord_new', idempotencyKey: 'idem_key_001' });
 
     expect(res.status).toBe(200);
     expect(res.body.data._id).toBe(existing._id.toString());
@@ -78,7 +65,7 @@ describe('createRazorpayOrder', () => {
     const res = await request(app)
       .post('/api/v1/payments/create-order')
       .set('Authorization', `Bearer ${token}`)
-      .send({ orderId: 'ord_valid', amount: 500, userId });
+      .send({ orderId: 'ord_valid' });
 
     expect(res.status).toBe(201);
     expect(res.body.data).toHaveProperty('order');
@@ -91,7 +78,7 @@ describe('createRazorpayOrder', () => {
 
 describe('verifyPayment', () => {
   test('valid HMAC signature → 200 status "paid"', async () => {
-    const payment = await seedPayment({ razorpayOrderId: 'order_verify_ok' });
+    const payment = await seedPayment({ user: userId, razorpayOrderId: 'order_verify_ok' });
 
     // Compute a valid signature
     const { createHmac } = await import('crypto');
@@ -147,21 +134,30 @@ describe('verifyPayment', () => {
 // ─── refundPayment ────────────────────────────────────────────────────────────
 
 describe('refundPayment', () => {
-  test('missing razorpayPaymentId → 400', async () => {
+  test('non-admin user → 403', async () => {
     const res = await request(app)
       .post('/api/v1/payments/refund')
       .set('Authorization', `Bearer ${token}`)
+      .send({ razorpayPaymentId: 'pay_refund_test', amount: 100 });
+
+    expect(res.status).toBe(403);
+  });
+
+  test('missing razorpayPaymentId → 400', async () => {
+    const res = await request(app)
+      .post('/api/v1/payments/refund')
+      .set('Authorization', `Bearer ${adminToken}`)
       .send({ amount: 100 });
 
     expect(res.status).toBe(400);
   });
 
   test('valid razorpayPaymentId → 200 with refund entry appended', async () => {
-    await seedPayment({ razorpayPaymentId: 'pay_refund_test' });
+    await seedPayment({ razorpayPaymentId: 'pay_refund_test', status: 'paid', amount: 500 });
 
     const res = await request(app)
       .post('/api/v1/payments/refund')
-      .set('Authorization', `Bearer ${token}`)
+      .set('Authorization', `Bearer ${adminToken}`)
       .send({ razorpayPaymentId: 'pay_refund_test', amount: 100 });
 
     expect(res.status).toBe(200);

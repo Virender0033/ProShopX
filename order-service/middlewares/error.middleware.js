@@ -1,9 +1,16 @@
 const errorMiddleware = (err, req, res, next) =>{
-    const statusCode = err.statusCode || 500;
+    let statusCode = err.statusCode || 500;
+    let message = err.message || "Internal Server Error";
+
+    if (err.name === "CastError") {
+        statusCode = 400;
+        message = "Invalid resource identifier";
+    }
+
     res.status(statusCode).json({
         success: false,
-        message: err.message || "Internal Server Error",
-        errors :err.errors || [],
+        message,
+        errors: err.errors || [],
         stack: process.env.NODE_ENV === "development" ? err.stack : undefined
     });
 };

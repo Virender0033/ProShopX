@@ -35,13 +35,15 @@ describe('userRegister', () => {
     expect(res.body.message).toBe('User already exists');
   });
 
-  test('valid unique credentials → 201 with user and token', async () => {
+  test('valid unique credentials → 201 with user (no password) and token', async () => {
     const res = await request(app)
       .post('/api/v1/auth/register')
-      .send({ name: 'Bob', email: 'bob@test.com', password: 'pass123' });
+      .send({ name: 'Bob', email: 'bob@test.com', password: 'pass123', role: 'admin' });
 
     expect(res.status).toBe(201);
     expect(res.body.data).toHaveProperty('user');
+    expect(res.body.data.user).not.toHaveProperty('password');
+    expect(res.body.data.user.role).toBe('user');
     expect(res.body.data).toHaveProperty('token');
     expect(typeof res.body.data.token).toBe('string');
   });
@@ -50,13 +52,21 @@ describe('userRegister', () => {
 // ─── userLogin ───────────────────────────────────────────────────────────────
 
 describe('userLogin', () => {
-  test('unknown email → 404 "User not found"', async () => {
+  test('missing credentials → 400', async () => {
+    const res = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'ghost@test.com' });
+
+    expect(res.status).toBe(400);
+  });
+
+  test('unknown email → 401 "Invalid credentials"', async () => {
     const res = await request(app)
       .post('/api/v1/auth/login')
       .send({ email: 'ghost@test.com', password: 'pass' });
 
-    expect(res.status).toBe(404);
-    expect(res.body.message).toBe('User not found');
+    expect(res.status).toBe(401);
+    expect(res.body.message).toBe('Invalid credentials');
   });
 
   test('wrong password → 401 "Invalid credentials"', async () => {
@@ -70,7 +80,7 @@ describe('userLogin', () => {
     expect(res.body.message).toBe('Invalid credentials');
   });
 
-  test('correct credentials → 200 with user and token', async () => {
+  test('correct credentials → 200 with user (no password) and token', async () => {
     await seedUser({ email: 'login@test.com' });
 
     const res = await request(app)
@@ -79,6 +89,7 @@ describe('userLogin', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.data).toHaveProperty('user');
+    expect(res.body.data.user).not.toHaveProperty('password');
     expect(res.body.data).toHaveProperty('token');
     expect(typeof res.body.data.token).toBe('string');
   });

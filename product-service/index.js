@@ -11,20 +11,29 @@ dotenv.config({
 
 const app = express();
 
-app.use(cors());
+app.use(cors({
+    origin: process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(',') : '*'
+}));
 app.use(express.json());
 app.use(express.urlencoded({extended:true}));
-app.use("/uploads", express.static("uploads"));
 app.use('/api/v1/products', productRoutes);
 app.use(errorMiddleware);
 
-mongoose.connect(process.env.MONGO_URI)
+const { MONGO_URI, JWT_SECRET, PORT = 5002 } = process.env;
+
+if (!MONGO_URI || !JWT_SECRET) {
+    console.error("MONGO_URI and JWT_SECRET must be set");
+    process.exit(1);
+}
+
+mongoose.connect(MONGO_URI)
 .then(()=>{
     console.log("MongoDB connected")
-    app.listen(process.env.PORT, () =>{
-        console.log(`product-service running on port ${process.env.PORT}`);
+    app.listen(PORT, () =>{
+        console.log(`product-service running on port ${PORT}`);
     });
 })
-.catch((err)=>( 
-    console.log("MongoDB error in product-service: ",err)
-));
+.catch((err)=>{
+    console.error("MongoDB error in product-service: ", err);
+    process.exit(1);
+});

@@ -14,6 +14,7 @@ jest.unstable_mockModule('../../utils/razorpay.js', () => ({
 
 jest.unstable_mockModule('../../utils/orderService.js', () => ({
   default: jest.fn().mockResolvedValue(undefined),
+  fetchOrderFromOrderService: jest.fn(),
 }));
 
 const { default: request } = await import('supertest');
