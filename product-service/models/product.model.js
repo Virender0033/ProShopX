@@ -4,14 +4,16 @@ const productSchema = new mongoose.Schema(
     {
         name:{
             type:String,
-            required:true
+            required:true,
+            trim:true
         },
         description:{
             type:String,
         },
         price:{
             type:Number,
-            required:true
+            required:true,
+            min:0
         },
         category:{
             type:String
@@ -24,7 +26,8 @@ const productSchema = new mongoose.Schema(
         },
         stock:{
             type:Number,
-            default:1
+            default:1,
+            min:0
         },
         brand:{
             type:String
