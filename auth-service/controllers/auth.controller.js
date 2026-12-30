@@ -5,14 +5,27 @@ import { ApiError } from '../utils/ApiError.js';
 import { ApiResponse } from '../utils/ApiResponse.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 
+const sanitizeUser = (user) => {
+    const obj = user.toObject ? user.toObject() : { ...user };
+    delete obj.password;
+    return obj;
+};
+
+const signToken = (user) => jwt.sign(
+    { id: user._id, role: user.role },
+    process.env.JWT_SECRET,
+    { algorithm: 'HS256', expiresIn: process.env.JWT_EXPIRES_IN || '1d' }
+);
+
 const userRegister = asyncHandler(async(req, res) =>{
-    const {name, email, password, role} = req.body;
+    const {name, email, password} = req.body;
 
     if(!email || !password || !name){
         throw new ApiError(400, 'All fields are required')
     }
 
-    const existingUser = await User.findOne({email});
+    const normalizedEmail = email.trim().toLowerCase();
+    const existingUser = await User.findOne({email: normalizedEmail});
 
     if(existingUser){
         throw new ApiError(400, 'User already exists');
@@ -21,22 +34,18 @@ const userRegister = asyncHandler(async(req, res) =>{
     const hashedPassword = await bcrypt.hash(password, 10);
 
     const user = await User.create({
-        name, 
-        email, 
-        password:hashedPassword, 
-        role
+        name: name.trim(),
+        email: normalizedEmail,
+        password: hashedPassword,
+        role: 'user'
     });
 
-    
-
-    const token = jwt.sign({id: user._id, role: user.role},
-        process.env.JWT_SECRET
-    );
+    const token = signToken(user);
 
     res.status(201)
     .json(
         new ApiResponse(201,
-            {user, token},
+            {user: sanitizeUser(user), token},
             "User registered successfully"
         )
     );
@@ -44,26 +53,30 @@ const userRegister = asyncHandler(async(req, res) =>{
 
 
 const userLogin = asyncHandler(async(req, res)=>{
-    const {email, password }= req.body;
+    const {email, password} = req.body;
 
-    const user = await User.findOne({email});
+    if(!email || !password){
+        throw new ApiError(400, 'Email and password are required');
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+    const user = await User.findOne({email: normalizedEmail}).select('+password');
 
     if(!user){
-        throw new ApiError(404, 'User not found');
+        throw new ApiError(401, 'Invalid credentials');
     }
 
     const match = await bcrypt.compare(password, user.password);
 
     if(!match){
-        throw  new ApiError(401, 'Invalid credentials')
+        throw new ApiError(401, 'Invalid credentials')
     }
 
-    const token = jwt.sign({id: user._id, role: user.role},
-        process.env.JWT_SECRET);
+    const token = signToken(user);
 
     res.status(200).json(
         new ApiResponse(200,
-            {user, token},
+            {user: sanitizeUser(user), token},
             'Login successfully'
         )
     );
