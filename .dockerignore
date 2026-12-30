@@ -1,2 +1,25 @@
-"**/.env*" 
-"**/.env*" 
+# Git & Docs
+.git
+.gitignore
+*.md
+
+# Dependencies
+node_modules
+**/node_modules
+
+# Environment variables
+.env
+.env.*
+**/.env
+**/.env.*
+
+# Test & coverage artifacts
+coverage
+**/coverage
+tests
+**/tests
+
+# Logs
+logs
+**/logs
+*.log
