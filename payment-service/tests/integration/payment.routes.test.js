@@ -14,6 +14,10 @@ jest.unstable_mockModule('../../utils/razorpay.js', () => ({
 
 jest.unstable_mockModule('../../utils/orderService.js', () => ({
   default: jest.fn().mockResolvedValue(undefined),
+  fetchOrderFromOrderService: jest.fn().mockResolvedValue({
+    user: '64a1b2c3d4e5f6a7b8c9d0e1',
+    totalAmount: 500,
+  }),
 }));
 
 const { default: request } = await import('supertest');
@@ -72,7 +76,7 @@ describe('POST /api/v1/payments/create-order', () => {
 
 describe('POST /api/v1/payments/verify-payment', () => {
   test('valid signature → 200, Payment status updated to "paid"', async () => {
-    const payment = await seedPayment({ razorpayOrderId: 'order_int_verify' });
+    const payment = await seedPayment({ user: userId, razorpayOrderId: 'order_int_verify' });
     const sig = computeSig('order_int_verify', 'pay_int_verify');
 
     const res = await request(app)
@@ -91,12 +95,21 @@ describe('POST /api/v1/payments/verify-payment', () => {
 });
 
 describe('POST /api/v1/payments/refund', () => {
-  test('valid razorpayPaymentId → 200, refund entry appended', async () => {
-    await seedPayment({ razorpayPaymentId: 'pay_int_refund' });
-
+  test('non-admin JWT → 403', async () => {
     const res = await request(app)
       .post('/api/v1/payments/refund')
       .set('Authorization', `Bearer ${userToken}`)
+      .send({ razorpayPaymentId: 'pay_int_refund', amount: 100 });
+
+    expect(res.status).toBe(403);
+  });
+
+  test('valid admin JWT + razorpayPaymentId → 200, refund entry appended', async () => {
+    await seedPayment({ razorpayPaymentId: 'pay_int_refund', status: 'paid', amount: 500 });
+
+    const res = await request(app)
+      .post('/api/v1/payments/refund')
+      .set('Authorization', `Bearer ${adminToken}`)
       .send({ razorpayPaymentId: 'pay_int_refund', amount: 100 });
 
     expect(res.status).toBe(200);
